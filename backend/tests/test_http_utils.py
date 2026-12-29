@@ -101,3 +101,24 @@ def test_format_httpx_error_and_fake_ip(monkeypatch):
         lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("47.113.23.100", 0))],
     )
     assert is_fake_ip_host("https://webapi.115.com/files") is False
+
+
+def test_explicit_proxy_override_and_validation(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(http_utils, "get_system_http_proxy", lambda: "http://127.0.0.1:7897")
+
+    kw = http_utils.httpx_client_kwargs_for_url(
+        "https://api.themoviedb.org/3/configuration",
+        timeout=15.0,
+        explicit_proxy="http://127.0.0.1:7890",
+    )
+    assert kw["proxy"] == "http://127.0.0.1:7890"
+    assert kw["trust_env"] is False
+
+    with pytest.raises(ValueError, match="http://"):
+        http_utils.httpx_client_kwargs_for_url(
+            "https://api.themoviedb.org/3/configuration",
+            timeout=15.0,
+            explicit_proxy="socks5://127.0.0.1:1080",
+        )

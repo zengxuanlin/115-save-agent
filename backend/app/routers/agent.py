@@ -24,6 +24,7 @@ async def analyze(
     x_llm_model: str | None = Header(default=None, alias="X-LLM-Model"),
     x_tmdb_base_url: str | None = Header(default=None, alias="X-TMDB-Base-Url"),
     x_tmdb_api_key: str | None = Header(default=None, alias="X-TMDB-Api-Key"),
+    x_tmdb_proxy: str | None = Header(default=None, alias="X-TMDB-Proxy"),
 ) -> AnalyzeResponse:
     llm_config = None
     if x_llm_base_url and x_llm_api_key and x_llm_model:
@@ -37,6 +38,7 @@ async def analyze(
         tmdb_config = {
             "base_url": (x_tmdb_base_url or "https://api.themoviedb.org/3").strip(),
             "api_key": x_tmdb_api_key.strip(),
+            "proxy": (x_tmdb_proxy or "").strip(),
         }
     return await analyze_user_request(
         body,
@@ -61,11 +63,16 @@ async def test_llm(
 async def test_tmdb(
     x_tmdb_base_url: str | None = Header(default=None, alias="X-TMDB-Base-Url"),
     x_tmdb_api_key: str | None = Header(default=None, alias="X-TMDB-Api-Key"),
+    x_tmdb_proxy: str | None = Header(default=None, alias="X-TMDB-Proxy"),
 ) -> dict:
     if not (x_tmdb_api_key and x_tmdb_api_key.strip()):
         raise HTTPException(status_code=400, detail="请先填写 TMDB 接口地址与 API Key。")
     base_url = (x_tmdb_base_url or "https://api.themoviedb.org/3").strip()
-    return await TmdbClient(base_url, x_tmdb_api_key.strip()).test_connection()
+    try:
+        client = TmdbClient(base_url, x_tmdb_api_key.strip(), proxy=x_tmdb_proxy)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return await client.test_connection()
 
 
 @router.post("/tmdb/search")
@@ -73,12 +80,13 @@ async def search_tmdb(
     body: TmdbSearchRequest,
     x_tmdb_base_url: str | None = Header(default=None, alias="X-TMDB-Base-Url"),
     x_tmdb_api_key: str | None = Header(default=None, alias="X-TMDB-Api-Key"),
+    x_tmdb_proxy: str | None = Header(default=None, alias="X-TMDB-Proxy"),
 ) -> dict:
     if not (x_tmdb_api_key and x_tmdb_api_key.strip()):
         raise HTTPException(status_code=400, detail="请先在设置页填写 TMDB API Key。")
     base_url = (x_tmdb_base_url or "https://api.themoviedb.org/3").strip()
     try:
-        results = await TmdbClient(base_url, x_tmdb_api_key.strip()).search_media(
+        results = await TmdbClient(base_url, x_tmdb_api_key.strip(), proxy=x_tmdb_proxy).search_media(
             query=body.query,
             year=body.year,
             media_type=body.media_type,
@@ -97,6 +105,7 @@ async def organize_plan(
     x_llm_model: str | None = Header(default=None, alias="X-LLM-Model"),
     x_tmdb_base_url: str | None = Header(default=None, alias="X-TMDB-Base-Url"),
     x_tmdb_api_key: str | None = Header(default=None, alias="X-TMDB-Api-Key"),
+    x_tmdb_proxy: str | None = Header(default=None, alias="X-TMDB-Proxy"),
 ) -> OrganizePlanResponse:
     if not x_115_cookie or not x_115_cookie.strip():
         raise HTTPException(
@@ -115,6 +124,7 @@ async def organize_plan(
         tmdb_config = {
             "base_url": (x_tmdb_base_url or "https://api.themoviedb.org/3").strip(),
             "api_key": x_tmdb_api_key.strip(),
+            "proxy": (x_tmdb_proxy or "").strip(),
         }
     try:
         return await plan_organize_default_folder(

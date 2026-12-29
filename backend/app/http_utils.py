@@ -86,7 +86,18 @@ def httpx_client_kwargs_for_url(
     *,
     timeout: float,
     follow_redirects: bool = True,
+    explicit_proxy: str | None = None,
 ) -> dict[str, Any]:
+    cleaned_proxy = (explicit_proxy or "").strip()
+    if cleaned_proxy:
+        if not cleaned_proxy.startswith(("http://", "https://")):
+            raise ValueError("代理地址仅支持 http:// 或 https:// 协议（如 http://127.0.0.1:7897）")
+        return {
+            "proxy": cleaned_proxy,
+            "timeout": timeout,
+            "follow_redirects": follow_redirects,
+            "trust_env": False,
+        }
     if is_loopback_url(target_url):
         return {
             "timeout": timeout,
@@ -114,6 +125,7 @@ def build_async_client(
     timeout: float = 20.0,
     transport: httpx.AsyncBaseTransport | None = None,
     follow_redirects: bool = True,
+    explicit_proxy: str | None = None,
 ) -> httpx.AsyncClient:
     if transport is not None:
         return httpx.AsyncClient(
@@ -125,5 +137,6 @@ def build_async_client(
         target_url,
         timeout=timeout,
         follow_redirects=follow_redirects,
+        explicit_proxy=explicit_proxy,
     )
     return httpx.AsyncClient(**kwargs)

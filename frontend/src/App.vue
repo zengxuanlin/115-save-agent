@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Bot, Settings, Cloud, Sparkles, Regex, Film } from 'lucide-vue-next'
+import { Bot, Settings, Sparkles, Regex, Film } from 'lucide-vue-next'
 import AgentWorkspace from './components/AgentWorkspace.vue'
 import SettingsView from './components/SettingsView.vue'
 import { useSettings } from './composables/useSettings'
@@ -13,8 +13,17 @@ const { settings, hasCookie, hasLlm, hasTmdb } = useSettings()
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-logo">
-          <Cloud :size="20" />
+        <div class="brand-logo" aria-label="Z">
+          <svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true">
+            <path
+              d="M17 18h30L23 46h24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </div>
         <div>
           <div class="brand-name">115 Save Agent</div>

@@ -27,6 +27,7 @@ app.add_middleware(
         "X-LLM-Model",
         "X-TMDB-Base-Url",
         "X-TMDB-Api-Key",
+        "X-TMDB-Proxy",
     ],
 )
 

@@ -8,11 +8,9 @@ from typing import Any
 import httpx
 
 from .http_utils import (
-    build_async_client,
     format_httpx_error,
     get_system_http_proxy,
     is_fake_ip_host,
-    is_loopback_url,
 )
 
 
@@ -89,11 +87,27 @@ class Pan115Client:
         }
 
     def _client(self, timeout: float | None = None, target_url: str | None = None) -> httpx.AsyncClient:
-        return build_async_client(
-            target_url,
-            timeout=timeout if timeout is not None else self._timeout,
-            transport=self._transport,
+        req_timeout = timeout if timeout is not None else self._timeout
+        if self._transport is not None:
+            return httpx.AsyncClient(
+                transport=self._transport,
+                timeout=req_timeout,
+                follow_redirects=True,
+            )
+        # Use direct connection by default for 115; only use local system proxy if DNS returns Clash Fake-IP
+        if target_url and is_fake_ip_host(target_url):
+            proxy = get_system_http_proxy()
+            if proxy:
+                return httpx.AsyncClient(
+                    proxy=proxy,
+                    timeout=req_timeout,
+                    follow_redirects=True,
+                    trust_env=False,
+                )
+        return httpx.AsyncClient(
+            timeout=req_timeout,
             follow_redirects=True,
+            trust_env=False,
         )
 
     async def _request_json(
@@ -122,22 +136,16 @@ class Pan115Client:
                 detail = format_httpx_error(exc)
                 raise Pan115Error(f"请求 115 接口网络异常（{type(exc).__name__}: {detail} @ {url}）") from exc
         else:
-            using_proxy = (not is_loopback_url(url)) and bool(get_system_http_proxy())
             transient_errors = (
                 httpx.ConnectError,
                 httpx.RemoteProtocolError,
                 httpx.ProxyError,
                 httpx.ReadError,
             )
-            fallback_errors = (
-                httpx.ConnectError,
-                httpx.ProxyError,
-                httpx.ConnectTimeout,
-            )
             last_exc: httpx.HTTPError | None = None
             resp = None
 
-            # Attempt 1 & 2: primary mode (with one short retry on transient drop)
+            # Direct connection (or Fake-IP proxy) with one short retry on transient drop
             for attempt in range(2):
                 try:
                     async with self._client(timeout=req_timeout, target_url=url) as client:
@@ -155,24 +163,6 @@ class Pan115Client:
                 except httpx.HTTPError as exc:
                     last_exc = exc
                     break
-
-            # Attempt 3: if proxy failed and host is NOT Fake-IP, try direct connection once
-            if (
-                resp is None
-                and using_proxy
-                and isinstance(last_exc, fallback_errors)
-                and not is_fake_ip_host(url)
-            ):
-                try:
-                    async with httpx.AsyncClient(
-                        timeout=req_timeout,
-                        follow_redirects=True,
-                        trust_env=False,
-                    ) as direct_client:
-                        resp = await direct_client.request(method, url, params=params, data=data, headers=headers)
-                    last_exc = None
-                except httpx.HTTPError as exc:
-                    last_exc = exc
 
             if resp is None and last_exc is not None:
                 detail = format_httpx_error(last_exc)

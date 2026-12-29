@@ -350,7 +350,11 @@ async def _run_tool(
         if media_type not in ("multi", "movie", "tv"):
             media_type = "multi"
         try:
-            client = TmdbClient(tmdb_config.get("base_url") or "https://api.themoviedb.org/3", tmdb_config["api_key"])
+            client = TmdbClient(
+                tmdb_config.get("base_url") or "https://api.themoviedb.org/3",
+                tmdb_config["api_key"],
+                proxy=tmdb_config.get("proxy"),
+            )
             results = await client.search_media(query=query, year=year, media_type=media_type)  # type: ignore[arg-type]
             if results:
                 top = results[0]
@@ -386,7 +390,7 @@ async def _enrich_tmdb_tasks(
     base_url = tmdb_config.get("base_url") or "https://api.themoviedb.org/3"
     api_key = tmdb_config["api_key"]
     try:
-        client = TmdbClient(base_url, api_key)
+        client = TmdbClient(base_url, api_key, proxy=tmdb_config.get("proxy"))
     except ValueError:
         return
 
@@ -1048,7 +1052,7 @@ async def _enrich_organize_items_tmdb(
     base_url = tmdb_config.get("base_url") or "https://api.themoviedb.org/3"
     api_key = tmdb_config["api_key"]
     try:
-        tmdb_client = TmdbClient(base_url, api_key)
+        tmdb_client = TmdbClient(base_url, api_key, proxy=tmdb_config.get("proxy"))
     except ValueError:
         return
 

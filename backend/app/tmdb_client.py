@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 import httpx
 
-from .http_utils import build_async_client
+from .http_utils import build_async_client, format_httpx_error, get_system_http_proxy
 
 
 TMDB_TAG_RE = re.compile(r"[\{\[]\s*tmdb(?:id)?\s*[-=:]\s*(\d+)\s*[\}\]]", re.IGNORECASE)
@@ -144,6 +144,7 @@ class TmdbClient:
         api_key: str,
         transport: httpx.AsyncBaseTransport | None = None,
         timeout: float = 15.0,
+        proxy: str | None = None,
     ) -> None:
         cleaned_base = (base_url or "https://api.themoviedb.org/3").strip().rstrip("/")
         if not cleaned_base:
@@ -151,11 +152,15 @@ class TmdbClient:
         cleaned_key = (api_key or "").strip()
         if not cleaned_key:
             raise ValueError("未提供 TMDB API Key")
+        cleaned_proxy = (proxy or "").strip() or None
+        if cleaned_proxy and not cleaned_proxy.startswith(("http://", "https://")):
+            raise ValueError("代理地址仅支持 http:// 或 https:// 协议（如 http://127.0.0.1:7897）")
         self._base_url = cleaned_base
         self._api_key = cleaned_key
         self._use_bearer = cleaned_key.startswith("eyJ") or len(cleaned_key) > 64
         self._transport = transport
         self._timeout = timeout
+        self._proxy = cleaned_proxy
 
     def _auth_params_and_headers(self, params: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, str]]:
         merged_params = dict(params or {})
@@ -169,13 +174,21 @@ class TmdbClient:
     async def _get_json(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         req_params, headers = self._auth_params_and_headers(params)
         url = f"{self._base_url}/{path.lstrip('/')}"
-        async with build_async_client(
-            url,
-            timeout=self._timeout,
-            transport=self._transport,
-            follow_redirects=True,
-        ) as client:
-            resp = await client.get(url, params=req_params, headers=headers)
+        try:
+            async with build_async_client(
+                url,
+                timeout=self._timeout,
+                transport=self._transport,
+                follow_redirects=True,
+                explicit_proxy=self._proxy,
+            ) as client:
+                resp = await client.get(url, params=req_params, headers=headers)
+        except httpx.TimeoutException as exc:
+            detail = format_httpx_error(exc)
+            raise RuntimeError(f"请求 TMDB 超时（{type(exc).__name__}: {detail} @ {url}）") from exc
+        except httpx.HTTPError as exc:
+            detail = format_httpx_error(exc)
+            raise RuntimeError(f"请求 TMDB 网络异常（{type(exc).__name__}: {detail} @ {url}）") from exc
         if resp.status_code >= 400:
             raise RuntimeError(f"TMDB HTTP {resp.status_code}: {resp.text[:200]}")
         data = resp.json()
@@ -189,9 +202,15 @@ class TmdbClient:
             images = data.get("images") or {}
             secure_base = images.get("secure_base_url") or ""
             mode = "v4 Bearer Token" if self._use_bearer else "v3 API Key"
+            if self._proxy:
+                net_mode = "指定代理"
+            elif get_system_http_proxy():
+                net_mode = "系统代理"
+            else:
+                net_mode = "直连"
             return {
                 "ok": True,
-                "message": f"TMDB 连接成功（鉴权方式：{mode}{'，图片节点正常' if secure_base else ''}）",
+                "message": f"TMDB 连接成功（鉴权方式：{mode}，网络：{net_mode}{'，图片节点正常' if secure_base else ''}）",
             }
         except Exception as exc:
             return {"ok": False, "message": f"TMDB 连接失败：{exc}"}

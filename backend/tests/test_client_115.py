@@ -244,13 +244,40 @@ def test_connect_error_surfaces_cause_and_retries(monkeypatch):
                 raise httpx.ConnectError("")
             return httpx.Response(200, json={"state": True, "data": [], "path": []})
 
-    monkeypatch.setattr(client_115, "build_async_client", lambda *a, **kw: FlakyClient())
+    monkeypatch.setattr(Pan115Client, "_client", lambda self, timeout=None, target_url=None: FlakyClient())
     monkeypatch.setattr(client_115, "get_system_http_proxy", lambda: "http://127.0.0.1:7897")
 
     c_retry = Pan115Client(FAKE_COOKIE)
     res = asyncio.run(c_retry.list_items("0"))
     assert res["cid"] == "0"
     assert attempts["count"] == 2
+
+
+def test_pan115_uses_direct_by_default_and_proxy_only_for_fake_ip(monkeypatch):
+    from app import client_115
+
+    recorded_kwargs: list[dict] = []
+
+    def fake_async_client(**kwargs):
+        recorded_kwargs.append(kwargs)
+        return object()
+
+    monkeypatch.setattr(client_115.httpx, "AsyncClient", fake_async_client)
+    monkeypatch.setattr(client_115, "get_system_http_proxy", lambda: "http://127.0.0.1:7897")
+
+    c = Pan115Client(FAKE_COOKIE)
+
+    # Normal host (non-Fake-IP) -> direct connection, no proxy
+    monkeypatch.setattr(client_115, "is_fake_ip_host", lambda url: False)
+    c._client(target_url="https://webapi.115.com/files")
+    assert recorded_kwargs[-1]["trust_env"] is False
+    assert "proxy" not in recorded_kwargs[-1]
+
+    # Clash Fake-IP host -> uses system proxy so TCP handshake doesn't hang
+    monkeypatch.setattr(client_115, "is_fake_ip_host", lambda url: True)
+    c._client(target_url="https://115.com/")
+    assert recorded_kwargs[-1]["proxy"] == "http://127.0.0.1:7897"
+    assert recorded_kwargs[-1]["trust_env"] is False
 
 
 def test_list_offline_tasks_and_add_returns_info_hash():

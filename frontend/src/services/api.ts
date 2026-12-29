@@ -39,6 +39,9 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
   if (settings.tmdb.apiKey.trim()) {
     headers['X-TMDB-Api-Key'] = settings.tmdb.apiKey.trim()
   }
+  if (settings.tmdb.proxy.trim()) {
+    headers['X-TMDB-Proxy'] = settings.tmdb.proxy.trim()
+  }
   return headers
 }
 

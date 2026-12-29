@@ -102,10 +102,14 @@ def test_tmdb_test_and_search_endpoints(monkeypatch):
     missing = client.post("/api/agent/test-tmdb")
     assert missing.status_code == 400
 
+    seen_proxies: list[str | None] = []
+
     class FakeTmdbClient:
-        def __init__(self, base_url: str, api_key: str) -> None:
+        def __init__(self, base_url: str, api_key: str, proxy: str | None = None) -> None:
             self.base_url = base_url
             self.api_key = api_key
+            self.proxy = proxy
+            seen_proxies.append(proxy)
 
         async def test_connection(self):
             return {"ok": True, "message": "TMDB 连接成功"}
@@ -129,6 +133,7 @@ def test_tmdb_test_and_search_endpoints(monkeypatch):
     headers = {
         "X-TMDB-Base-Url": "https://api.themoviedb.org/3",
         "X-TMDB-Api-Key": "fake_key",
+        "X-TMDB-Proxy": "http://127.0.0.1:7890",
     }
     test_resp = client.post("/api/agent/test-tmdb", headers=headers)
     assert test_resp.status_code == 200
@@ -141,6 +146,7 @@ def test_tmdb_test_and_search_endpoints(monkeypatch):
     )
     assert search_resp.status_code == 200
     assert search_resp.json()["results"][0]["formatted_folder_name"] == "蜘蛛侠(2002){tmdbid-557}"
+    assert seen_proxies == ["http://127.0.0.1:7890", "http://127.0.0.1:7890"]
 
     # Stage 1 no longer triggers premature TMDB naming before real files land in default_folder
     analyze_untagged = client.post(

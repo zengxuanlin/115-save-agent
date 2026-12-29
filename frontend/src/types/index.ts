@@ -40,6 +40,7 @@ export interface LlmConfig {
 export interface TmdbConfig {
   baseUrl: string
   apiKey: string
+  proxy: string
 }
 
 export interface TmdbSearchCandidate {

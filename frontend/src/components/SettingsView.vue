@@ -378,6 +378,18 @@ function handleClearSensitive() {
         />
       </div>
 
+      <div class="field-group">
+        <label class="field-label">TMDB 代理地址（可选，HTTP/HTTPS）</label>
+        <input
+          v-model="settings.tmdb.proxy"
+          type="text"
+          class="input"
+          autocomplete="off"
+          placeholder="留空则自动跟随系统代理或直连，例如：http://127.0.0.1:7897"
+        />
+        <span class="card-desc">仅作用于 TMDB 接口请求，填写后会覆盖系统代理设置（支持 http:// 与 https://）。</span>
+      </div>
+
       <div
         v-if="tmdbTestMsg"
         class="alert"

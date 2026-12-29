@@ -53,9 +53,10 @@ class FakePan115ForOrganize:
 
 
 class FakeTmdbClient:
-    def __init__(self, base_url: str, api_key: str) -> None:
+    def __init__(self, base_url: str, api_key: str, proxy: str | None = None) -> None:
         self.base_url = base_url
         self.api_key = api_key
+        self.proxy = proxy
 
     async def search_media(self, query: str, year=None, media_type="multi", language="zh-CN"):
         q = query.lower()

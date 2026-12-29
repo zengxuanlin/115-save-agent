@@ -15,6 +15,7 @@ function createDefaultSettings(): AppSettings {
     tmdb: {
       baseUrl: 'https://api.themoviedb.org/3',
       apiKey: '',
+      proxy: '',
     },
     defaultFolder: {
       cid: '0',
@@ -44,6 +45,7 @@ function loadSettings(): AppSettings {
             ? parsed.tmdb.baseUrl
             : 'https://api.themoviedb.org/3',
         apiKey: typeof parsed.tmdb?.apiKey === 'string' ? parsed.tmdb.apiKey : '',
+        proxy: typeof parsed.tmdb?.proxy === 'string' ? parsed.tmdb.proxy : '',
       },
       defaultFolder:
         parsed.defaultFolder && typeof parsed.defaultFolder.cid === 'string'
