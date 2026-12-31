@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from .client_115 import Pan115Client, Pan115Error
-from .http_utils import build_async_client, httpx_client_kwargs_for_url
+from .http_utils import build_async_client, format_httpx_error, httpx_client_kwargs_for_url
 from .parser import extract_resources, fetch_webpage
 from .tmdb_client import (
     TmdbClient,
@@ -433,8 +433,30 @@ async def _enrich_tmdb_tasks(
             warnings.append(f"TMDB 搜索「{query}」失败：{exc}")
 
 
+def _resolve_chat_completions_url(base_url: str) -> str:
+    cleaned = (base_url or "").strip().rstrip("/")
+    if cleaned.endswith("/chat/completions"):
+        return cleaned
+    return f"{cleaned}/chat/completions"
+
+
+def _parse_tool_arguments(raw_args: Any) -> dict[str, Any]:
+    if isinstance(raw_args, dict):
+        return raw_args
+    if isinstance(raw_args, str):
+        text = raw_args.strip()
+        if not text:
+            return {}
+        try:
+            parsed = json.loads(text)
+            return parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            return {}
+    return {}
+
+
 async def test_llm_connection(base_url: str, api_key: str, model: str) -> dict[str, Any]:
-    endpoint = base_url.strip().rstrip("/") + "/chat/completions"
+    endpoint = _resolve_chat_completions_url(base_url)
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key.strip()}",
@@ -442,7 +464,7 @@ async def test_llm_connection(base_url: str, api_key: str, model: str) -> dict[s
     payload = {
         "model": model.strip(),
         "messages": [{"role": "user", "content": "回复 ok"}],
-        "max_tokens": 16,
+        "max_tokens": 128,
     }
     try:
         async with build_async_client(endpoint, timeout=20.0) as client:
@@ -457,12 +479,19 @@ async def test_llm_connection(base_url: str, api_key: str, model: str) -> dict[s
         choices = data.get("choices") or []
         content = ""
         if choices and isinstance(choices[0], dict):
-            content = str((choices[0].get("message") or {}).get("content") or "").strip()
+            msg = choices[0].get("message") or {}
+            content = str(msg.get("content") or "").strip()
+            if not content:
+                reasoning = str(msg.get("reasoning_content") or "").strip()
+                if reasoning:
+                    content = reasoning[:60]
         return {
             "ok": True,
             "model": str(data.get("model") or model),
             "message": f"连接成功！模型回复：{content or '(empty)'}",
         }
+    except httpx.HTTPError as exc:
+        return {"ok": False, "model": model, "message": f"连接失败（{type(exc).__name__}）：{format_httpx_error(exc)}"}
     except Exception as exc:
         return {"ok": False, "model": model, "message": f"连接失败：{exc}"}
 
@@ -710,7 +739,7 @@ async def analyze_user_request(
         base_url = llm_config["base_url"].strip().rstrip("/")
         api_key = llm_config["api_key"].strip()
         model = llm_config["model"].strip()
-        endpoint = f"{base_url}/chat/completions"
+        endpoint = _resolve_chat_completions_url(base_url)
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
@@ -781,6 +810,7 @@ async def analyze_user_request(
                     }
                     if tools_enabled:
                         body["tools"] = stage1_tools
+                        body["tool_choice"] = "auto"
 
                     resp = await client.post(endpoint, headers=headers, json=body)
                     if resp.status_code in (400, 422) and tools_enabled:
@@ -797,16 +827,14 @@ async def analyze_user_request(
                         for tc in tool_calls:
                             fn = tc.get("function") or {}
                             fn_name = str(fn.get("name") or "")
-                            try:
-                                fn_args = json.loads(fn.get("arguments") or "{}")
-                            except ValueError:
-                                fn_args = {}
+                            fn_args = _parse_tool_arguments(fn.get("arguments"))
                             tool_output = await _run_tool(
                                 fn_name, fn_args, cookie, tmdb_config, traces, resources, known_folders
                             )
                             messages.append(
                                 {
                                     "role": "tool",
+                                    "name": fn_name,
                                     "tool_call_id": tc.get("id", ""),
                                     "content": tool_output,
                                 }
@@ -1294,7 +1322,7 @@ async def plan_organize_default_folder(
         base_url = llm_config["base_url"].strip().rstrip("/")
         api_key = llm_config["api_key"].strip()
         model = llm_config["model"].strip()
-        endpoint = f"{base_url}/chat/completions"
+        endpoint = _resolve_chat_completions_url(base_url)
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
@@ -1359,6 +1387,7 @@ async def plan_organize_default_folder(
                     }
                     if tools_enabled:
                         body["tools"] = org_tools
+                        body["tool_choice"] = "auto"
                     resp = await client.post(endpoint, headers=headers, json=body)
                     if resp.status_code in (400, 422) and tools_enabled:
                         tools_enabled = False
@@ -1374,10 +1403,7 @@ async def plan_organize_default_folder(
                         for tc in tool_calls:
                             fn = tc.get("function") or {}
                             fn_name = str(fn.get("name") or "")
-                            try:
-                                fn_args = json.loads(fn.get("arguments") or "{}")
-                            except ValueError:
-                                fn_args = {}
+                            fn_args = _parse_tool_arguments(fn.get("arguments"))
                             if fn_name == "list_115_items":
                                 cid = str(fn_args.get("cid") or parent_cid)
                                 try:
@@ -1400,6 +1426,7 @@ async def plan_organize_default_folder(
                             messages.append(
                                 {
                                     "role": "tool",
+                                    "name": fn_name,
                                     "tool_call_id": tc.get("id", ""),
                                     "content": tool_out,
                                 }

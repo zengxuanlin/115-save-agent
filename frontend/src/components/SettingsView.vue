@@ -130,8 +130,13 @@ function applyTmdbPreset(preset: 'official' | 'mirror') {
   }
 }
 
-function applyPreset(preset: 'deepseek' | 'openai' | 'ollama') {
-  if (preset === 'deepseek') {
+const zhipuModels = ['glm-4-flash', 'glm-4.5-flash', 'glm-4-plus', 'glm-4.5']
+
+function applyPreset(preset: 'zhipu' | 'deepseek' | 'openai' | 'ollama') {
+  if (preset === 'zhipu') {
+    settings.llm.baseUrl = 'https://open.bigmodel.cn/api/paas/v4'
+    settings.llm.model = 'glm-4-flash'
+  } else if (preset === 'deepseek') {
     settings.llm.baseUrl = 'https://api.deepseek.com/v1'
     settings.llm.model = 'deepseek-chat'
   } else if (preset === 'openai') {
@@ -419,9 +424,23 @@ function handleClearSensitive() {
 
       <div class="preset-row">
         <span class="preset-label">快速填充：</span>
+        <button class="btn btn-ghost btn-sm" @click="applyPreset('zhipu')">智谱 AI (GLM)</button>
         <button class="btn btn-ghost btn-sm" @click="applyPreset('deepseek')">DeepSeek</button>
         <button class="btn btn-ghost btn-sm" @click="applyPreset('openai')">OpenAI</button>
         <button class="btn btn-ghost btn-sm" @click="applyPreset('ollama')">Ollama 本地</button>
+      </div>
+
+      <div v-if="settings.llm.baseUrl.includes('bigmodel.cn')" class="preset-row">
+        <span class="preset-label">智谱常用模型：</span>
+        <button
+          v-for="m in zhipuModels"
+          :key="m"
+          class="btn btn-sm"
+          :class="settings.llm.model === m ? 'btn-primary' : 'btn-ghost'"
+          @click="settings.llm.model = m"
+        >
+          {{ m }}
+        </button>
       </div>
 
       <div class="llm-grid">
@@ -431,7 +450,7 @@ function handleClearSensitive() {
             v-model="settings.llm.baseUrl"
             type="text"
             class="input"
-            placeholder="例如：https://api.deepseek.com/v1"
+            placeholder="例如：https://open.bigmodel.cn/api/paas/v4 或 https://api.deepseek.com/v1"
           />
         </div>
         <div class="field-group">
@@ -440,7 +459,7 @@ function handleClearSensitive() {
             v-model="settings.llm.model"
             type="text"
             class="input"
-            placeholder="例如：deepseek-chat / gpt-4o-mini"
+            placeholder="例如：glm-4-flash / deepseek-chat / gpt-4o-mini"
           />
         </div>
       </div>
