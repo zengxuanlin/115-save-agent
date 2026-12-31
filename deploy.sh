@@ -9,7 +9,7 @@ usage() {
 115 Save Agent - Docker 一键部署脚本
 
 用法:
-  ./deploy.sh                  构建并启动前后端服务（默认端口 8080）
+  ./deploy.sh                  构建并启动前后端服务（默认端口 8888）
   ./deploy.sh up [--port 端口号]  构建并启动服务，可指定宿主机映射端口
   ./deploy.sh down             停止并移除容器
   ./deploy.sh restart          重启前后端容器
@@ -18,7 +18,7 @@ usage() {
   ./deploy.sh help             显示帮助信息
 
 环境变量:
-  APP_PORT=8888 ./deploy.sh    通过环境变量指定端口（默认 8080）
+  APP_PORT=9090 ./deploy.sh    通过环境变量指定端口（默认 8888）
 EOF
 }
 
@@ -68,7 +68,7 @@ if [[ $# -gt 0 ]]; then
   shift
 fi
 
-PORT="${APP_PORT:-8080}"
+PORT="${APP_PORT:-8888}"
 EXTRA_ARGS=()
 
 while [[ $# -gt 0 ]]; do

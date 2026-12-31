@@ -74,15 +74,15 @@
 确保已安装并启动 Docker（支持 `docker compose` v2 或 `docker-compose` v1）：
 
 ```bash
-# 一键构建并启动前后端（默认端口 8080）
+# 一键构建并启动前后端（默认端口 8888）
 ./deploy.sh
 
 # 自定义端口（方式一 / 方式二）
-./deploy.sh up --port 8888
-APP_PORT=8888 ./deploy.sh
+./deploy.sh up --port 9090
+APP_PORT=9090 ./deploy.sh
 ```
 
-启动完成后打开浏览器访问 `http://localhost:8080`（Nginx 自动托管前端静态页面，并将 `/api/` 反向代理到后端容器）。
+启动完成后打开浏览器访问 `http://localhost:8888`（Nginx 自动托管前端静态页面，并将 `/api/` 反向代理到后端容器）。
 
 常用管理命令：
 
